@@ -7,6 +7,8 @@ from task._models.message import Message
 from task._utils.request import print_request
 
 
+from task._utils.retries import retry_sync
+
 class DialModelClient:
     _endpoint: str
     _api_key: str
@@ -21,6 +23,7 @@ class DialModelClient:
         self._api_key = api_key
 
 
+    @retry_sync(tries=3, delay=1.0)
     def get_completion(self, messages: list[Message], custom_fields: dict[str, Any] | None = None, **kwargs) -> Message:
         headers = {
             "api-key": self._api_key,

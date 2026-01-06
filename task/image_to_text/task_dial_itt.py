@@ -14,31 +14,56 @@ async def _put_image() -> Attachment:
     file_name = 'dialx-banner.png'
     image_path = Path(__file__).parent.parent.parent / file_name
     mime_type_png = 'image/png'
-    # TODO:
-    #  1. Create DialBucketClient
-    #  2. Open image file
-    #  3. Use BytesIO to load bytes of image
-    #  4. Upload file with client
-    #  5. Return Attachment object with title (file name), url and type (mime type)
-    raise NotImplementedError
+
+    async with DialBucketClient(api_key=API_KEY, base_url=DIAL_URL) as bucket:
+        with open(image_path, 'rb') as f:
+            data = BytesIO(f.read())
+            data.seek(0)
+
+        file_info = await bucket.put_file(name=file_name, mime_type=mime_type_png, content=data)
+
+    # Determine accessible URL or path from file_info
+    url = None
+    # Common keys to look for
+    for key in ("url", "path", "file", "key", "name"):
+        if isinstance(file_info, dict) and file_info.get(key):
+            url = file_info.get(key)
+            break
+
+    if not url:
+        # Fallback to constructing path-like reference
+        url = f"/v1/files/{file_info.get('path','')}/{file_name}" if isinstance(file_info, dict) else file_name
+
+    return Attachment(title=file_name, url=url, type=mime_type_png)
 
 
 def start() -> None:
-    # TODO:
-    #  1. Create DialModelClient
-    #  2. Upload image (use `_put_image` method )
-    #  3. Print attachment to see result
-    #  4. Call chat completion via client with list containing one Message:
-    #    - role: Role.USER
-    #    - content: "What do you see on this picture?"
-    #    - custom_content: CustomContent(attachments=[attachment])
-    #  ---------------------------------------------------------------------------------------------------------------
-    #  Note: This approach uploads the image to DIAL bucket and references it via attachment. The key benefit of this
-    #        approach that we can use Models from different vendors (OpenAI, Google, Anthropic). The DIAL Core
-    #        adapts this attachment to Message content in appropriate format for Model.
-    #  TRY THIS APPROACH WITH DIFFERENT MODELS!
-    #  Optional: Try upload 2+ pictures for analysis
-    raise NotImplementedError
+    deployment = "gpt-4o"
+    try:
+        attachment = asyncio.run(_put_image())
+        print("Uploaded attachment:", attachment)
+
+        client = DialModelClient(endpoint=DIAL_CHAT_COMPLETIONS_ENDPOINT, deployment_name=deployment, api_key=API_KEY)
+
+        msg = Message(
+            role=Role.USER,
+            content="What do you see on this picture?",
+            custom_content=CustomContent(attachments=[attachment])
+        )
+
+        print("Sending request to model with bucket-hosted attachment...")
+        response = client.get_completion(messages=[msg])
+
+        print("Model response:")
+        print(response.content)
+        if response.custom_content and response.custom_content.attachments:
+            print("Attachments returned by model:")
+            for att in response.custom_content.attachments:
+                print(att)
+
+    except Exception as e:
+        print(f"Error while uploading or calling model: {e}")
 
 
-start()
+if __name__ == "__main__":
+    start()

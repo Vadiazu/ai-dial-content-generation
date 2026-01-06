@@ -15,17 +15,35 @@ def start() -> None:
         image_bytes = image_file.read()
     base64_image = base64.b64encode(image_bytes).decode('utf-8')
 
-    # TODO:
-    #  1. Create DialModelClient
-    #  2. Call client to analise image:
-    #    - try with base64 encoded format
-    #    - try with URL: https://a-z-animals.com/media/2019/11/Elephant-male-1024x535.jpg
-    #  ----------------------------------------------------------------------------------------------------------------
-    #  Note: This approach embeds the image directly in the message as base64 data URL! Here we follow the OpenAI
-    #        Specification but since requests are going to the DIAL Core, we can use different models and DIAL Core
-    #        will adapt them to format Gemini or Anthropic is using. In case if we go directly to
-    #        the https://api.anthropic.com/v1/complete we need to follow Anthropic request Specification (the same for gemini)
-    raise NotImplementedError
+    # Build the model client
+    deployment = "gpt-4o"  # Default deployment name; change as needed
+    client = DialModelClient(endpoint=DIAL_CHAT_COMPLETIONS_ENDPOINT, deployment_name=deployment, api_key=API_KEY)
+
+    # Compose messages: embed image as data URL and ask for a description
+    # Compose base64 data URL
+    ext = image_path.suffix.lstrip('.') or 'png'
+    data_url = f"data:image/{ext};base64,{base64_image}"
+
+    img_content = ImgContent(image_url=ImgUrl(url=data_url))
+    txt_content = TxtContent(text="Please describe what you see in this image.")
+
+    user_message = ContentedMessage(role=Role.USER, content=[img_content, txt_content])
+
+    try:
+        print("Sending request to model (base64-embedded image)...")
+        response = client.get_completion(messages=[user_message])
+
+        print("Model response content:")
+        print(response.content)
+
+        if response.custom_content and response.custom_content.attachments:
+            print("Attachments returned by model:")
+            for att in response.custom_content.attachments:
+                print(att)
+
+    except Exception as e:
+        print(f"Error while calling model: {e}")
 
 
-start()
+if __name__ == "__main__":
+    start()

@@ -2,6 +2,7 @@ from io import BytesIO
 from typing import Any, Dict
 
 import httpx
+from task._utils.retries import retry_async
 
 
 class DialBucketClient:
@@ -39,6 +40,7 @@ class DialBucketClient:
         return self._bucket_id
 
 
+    @retry_async(tries=3, delay=1.0)
     async def put_file(
         self, name: str, mime_type: str, content: BytesIO
     ) -> Dict[str, Any]:
@@ -51,6 +53,7 @@ class DialBucketClient:
         response.raise_for_status()
         return response.json()
 
+    @retry_async(tries=3, delay=1.0)
     async def get_file(self, url: str) -> bytes:
         response = await self._client.get(f"/v1/{url}")
         response.raise_for_status()
